@@ -1,0 +1,15 @@
+
+streamlit
+pandas
+langchain
+langchain-community
+langchain-chroma
+chromadb
+sentence-transformers
+sqlalchemy
+pydantic
+python-dotenv
+requests
+beautifulsoup4
+lxml
+Pillow

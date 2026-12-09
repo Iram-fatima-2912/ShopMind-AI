@@ -1,0 +1,480 @@
+﻿
+import asyncio
+from pathlib import Path
+import streamlit as st
+import textwrap
+
+from modules.product_display import render_products
+from integrations.registry import ProviderRegistry
+from modules.search_service import ProductSearchService
+
+
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
+
+st.set_page_config(
+    page_title="ShopMind AI | Luxury Shopping",
+    page_icon="âœ¦",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
+
+
+# --------------------------------------------------
+# HTML RENDERING HELPER
+# --------------------------------------------------
+
+def render_html(content):
+    st.html(textwrap.dedent(content))
+
+
+# --------------------------------------------------
+# LOAD CSS
+# --------------------------------------------------
+
+css_file = Path("assets/style.css")
+
+if css_file.exists():
+    st.html(f"<style>{css_file.read_text(encoding='utf-8')}</style>")
+
+
+# --------------------------------------------------
+# SESSION STATE
+# --------------------------------------------------
+
+if "search_query" not in st.session_state:
+    st.session_state.search_query = ""
+
+if "search_history" not in st.session_state:
+    st.session_state.search_history = []
+
+if "product_search_service" not in st.session_state:
+    registry = ProviderRegistry()
+    st.session_state.product_search_service = ProductSearchService(registry)
+
+if "product_search_response" not in st.session_state:
+    st.session_state.product_search_response = None
+
+
+# --------------------------------------------------
+# SHOPPING SOURCES
+# --------------------------------------------------
+
+shopping_sources = [
+    "Amazon India",
+    "Flipkart",
+    "Croma",
+    "Reliance Digital",
+    "Meesho",
+    "Myntra"
+]
+
+
+# --------------------------------------------------
+# TOP NAVIGATION
+# --------------------------------------------------
+
+nav1, nav2, nav3 = st.columns([1.2, 3.5, 0.7])
+
+with nav1:
+    render_html("""
+        <div style="padding:10px 0;">
+            <div class="top-brand">SHOPMIND<span>.</span></div>
+            <div class="brand-sub">INTELLIGENT SHOPPING</div>
+        </div>
+    """)
+
+with nav2:
+    page = st.radio(
+        "Main navigation",
+        ["DISCOVER", "COMPARE", "HISTORY", "ABOUT"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="main_navigation"
+    )
+
+with nav3:
+    render_html("""
+        <div style="text-align:right;padding-top:10px;
+        color:#D6B16A;font-size:22px;">âœ§</div>
+    """)
+
+render_html('<div class="top-line"></div>')
+
+
+# --------------------------------------------------
+# DISCOVER PAGE
+# --------------------------------------------------
+
+if page == "DISCOVER":
+
+    render_html("""
+        <section class="hero">
+
+            <div class="hero-content">
+
+                <div class="hero-label">
+                    âœ¦ THE FUTURE OF INTELLIGENT SHOPPING
+                </div>
+
+                <h1>
+                    FIND YOUR<br>
+                    NEXT <span>TREASURE.</span>
+                </h1>
+
+                <p class="hero-description">
+                    Discover products that understand your needs.
+                    Explore India's shopping destinations with the
+                    intelligence of AI and the elegance of a
+                    personalized shopping experience.
+                </p>
+
+            </div>
+
+            <div class="hero-visual">
+
+                <div class="visual-ring"></div>
+                <div class="visual-ring second"></div>
+
+                <div class="visual-emblem">
+                    <span>âœ¦</span>
+                </div>
+
+            </div>
+
+            <div class="hero-side-note">
+                INTELLIGENT DISCOVERY
+                <strong>SHOP SMARTER.</strong>
+                EXPERIENCE BETTER.
+            </div>
+
+        </section>
+    """)
+
+    st.write("")
+
+    render_html("""
+        <div class="section-title">Tell us what you desire.</div>
+        <div class="section-caption">
+            Describe your perfect product. Let intelligence find the match.
+        </div>
+    """)
+
+    st.write("")
+
+    render_html('<div class="search-box">')
+
+    query = st.text_area(
+        "Your shopping requirements",
+        placeholder=(
+            "Example: I want a premium smartphone under â‚¹30,000 "
+            "with an excellent camera, powerful processor, "
+            "256GB storage and long battery life..."
+        ),
+        height=105,
+        label_visibility="collapsed",
+        key="shopping_prompt"
+    )
+
+    search_col, info_col = st.columns([1, 3])
+
+    with search_col:
+        search_clicked = st.button(
+            "âœ¦  DISCOVER PRODUCTS",
+            use_container_width=True
+        )
+
+    with info_col:
+        render_html("""
+            <div style="padding:12px 8px;color:#B9A5A0;
+            font-size:10px;letter-spacing:.5px;">
+                YOUR REQUIREMENTS Â· OUR INTELLIGENCE Â· THE PERFECT MATCH
+            </div>
+        """)
+
+    st.write("")
+
+    # --------------------------------------------------
+    # PRODUCT SEARCH BUTTON
+    # --------------------------------------------------
+
+    if search_clicked:
+
+        if query.strip():
+
+            cleaned_query = query.strip()
+
+            st.session_state.search_query = cleaned_query
+
+            if cleaned_query not in st.session_state.search_history:
+                st.session_state.search_history.insert(0, cleaned_query)
+
+            try:
+                with st.spinner("Searching for matching products..."):
+
+                    response = asyncio.run(
+                        st.session_state.product_search_service.search_products(
+                            query=cleaned_query
+                        )
+                    )
+
+                    st.session_state.product_search_response = response
+
+            except Exception as error:
+
+                st.session_state.product_search_response = None
+
+                st.error(
+                    f"Something went wrong while searching: {error}"
+                )
+
+        else:
+            st.warning("Please describe the product you want.")
+
+    # --------------------------------------------------
+    # PRODUCT DISCOVERY RESULTS
+    # --------------------------------------------------
+
+    if st.session_state.search_query:
+
+        st.write("")
+        st.divider()
+
+        response = st.session_state.product_search_response
+
+        if response:
+
+            render_products(
+                products=response.products,
+                query=response.query,
+                columns=3
+            )
+
+           
+           
+            # Provider errors, if any
+            if response.errors:
+
+                with st.expander("Search provider details"):
+
+                    for error in response.errors:
+                        st.warning(
+                            f"{error.source}: {error.message}"
+                        )
+
+            # Providers not connected
+            if response.unavailable_sources:
+
+                with st.expander("Shopping sources not connected"):
+
+                    for source in response.unavailable_sources:
+                        st.write(f"â€¢ {source.value}")
+
+        else:
+
+            st.info(
+                "Your search was saved, but the search service did not "
+                "return a response. Please try again."
+            )
+
+        st.write("")
+
+        # --------------------------------------------------
+        # SHOPPING DESTINATIONS
+        # --------------------------------------------------
+
+        render_html("""
+            <div class="section-title">Explore our destinations.</div>
+            <div class="section-caption">
+                One intelligent experience. Multiple shopping destinations.
+            </div>
+        """)
+
+        st.write("")
+
+        source_icons = ["â—ˆ", "âœ¦", "â—‡", "â—‰", "âœ§", "â—†"]
+        source_columns = st.columns(3)
+
+        for index, source in enumerate(shopping_sources):
+
+            with source_columns[index % 3]:
+
+                render_html(f"""
+                    <div class="source-card">
+                        <div style="
+                            color:#D6B16A;
+                            font-size:20px;
+                            margin-bottom:8px;">
+                            {source_icons[index]}
+                        </div>
+
+                        {source}
+
+                        <div style="
+                            color:#987F78;
+                            font-size:9px;
+                            font-weight:400;
+                            margin-top:7px;">
+                            CONNECTING SOON
+                        </div>
+                    </div>
+                """)
+
+        st.write("")
+
+        # --------------------------------------------------
+        # FEATURES
+        # --------------------------------------------------
+
+        render_html("""
+            <div class="section-title">A smarter way to shop.</div>
+            <div class="section-caption">
+                Everything you need to make confident shopping decisions.
+            </div>
+        """)
+
+        st.write("")
+
+        features = [
+            (
+                "âœ¦",
+                "AI Product Discovery",
+                "Describe your requirements and discover matching products."
+            ),
+            (
+                "âš–",
+                "Intelligent Comparison",
+                "Compare prices, specifications and product features."
+            ),
+            (
+                "â—‡",
+                "Personalized Recommendations",
+                "Discover products selected according to your needs."
+            ),
+            (
+                "â—·",
+                "Shopping History",
+                "Keep your product searches and order records organized."
+            )
+        ]
+
+        feature_columns = st.columns(4)
+
+        for index, (icon, title, description) in enumerate(features):
+
+            with feature_columns[index]:
+
+                render_html(f"""
+                    <div class="feature-card">
+                        <div class="feature-icon">{icon}</div>
+                        <div class="feature-title">{title}</div>
+                        <div class="feature-description">
+                            {description}
+                        </div>
+                    </div>
+                """)
+
+
+# --------------------------------------------------
+# COMPARE PAGE
+# --------------------------------------------------
+
+elif page == "COMPARE":
+
+    render_html("""
+        <div class="section-title">The art of comparison.</div>
+        <div class="section-caption">
+            Explore product differences and find your perfect choice.
+        </div>
+    """)
+
+    st.write("")
+
+    st.info(
+        "Our comparison engine will be connected after "
+        "live product retrieval is implemented."
+    )
+
+
+# --------------------------------------------------
+# HISTORY PAGE
+# --------------------------------------------------
+
+elif page == "HISTORY":
+
+    render_html("""
+        <div class="section-title">Your discoveries.</div>
+        <div class="section-caption">
+            Revisit your previous shopping searches.
+        </div>
+    """)
+
+    st.write("")
+
+    if st.session_state.search_history:
+
+        for item in st.session_state.search_history:
+
+            render_html(f"""
+                <div class="source-card"
+                     style="text-align:left;margin-bottom:10px;">
+                    âœ¦ &nbsp; {item}
+                </div>
+            """)
+
+    else:
+        st.info("Your shopping searches will appear here.")
+
+
+# --------------------------------------------------
+# ABOUT PAGE
+# --------------------------------------------------
+
+elif page == "ABOUT":
+
+    render_html("""
+        <div class="section-title">Beyond ordinary shopping.</div>
+        <div class="section-caption">
+            An intelligent shopping experience built around you.
+        </div>
+
+        <div class="feature-card" style="margin-top:25px;">
+
+            <div class="feature-title">
+                WELCOME TO SHOPMIND AI
+            </div>
+
+            <div class="feature-description">
+                ShopMind AI is an AI-powered shopping assistant designed
+                to understand natural-language product requirements,
+                discover products from supported Indian shopping platforms,
+                compare specifications and provide grounded recommendations.
+            </div>
+
+        </div>
+    """)
+
+
+# --------------------------------------------------
+# FOOTER
+# --------------------------------------------------
+
+render_html("""
+    <div style="
+        text-align:center;
+        padding:35px 10px 15px;
+        margin-top:35px;
+        border-top:1px solid rgba(214,177,106,.15);
+        color:#987F78;
+        font-size:10px;
+        letter-spacing:1.5px;">
+
+        SHOPMIND AI &nbsp; âœ¦ &nbsp; INTELLIGENCE MEETS ELEGANCE
+
+        <div style="margin-top:8px;letter-spacing:.5px;">
+            A SMARTER WAY TO DISCOVER PRODUCTS
+        </div>
+
+    </div>
+""")
